@@ -1,0 +1,2077 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace Employee_Shift_Task_Organizer
+{
+    internal class Program
+    {
+        static class Ui
+        {
+
+            private static void WriteLineInternal(string text, ConsoleColor color, bool centered = false)
+            {
+                var prev = Console.ForegroundColor;
+                try
+                {
+                    Console.ForegroundColor = color;
+                    if (centered)
+                    {
+                        if (text == null) text = "";
+                        int left = Math.Max(0, (Console.WindowWidth - text.Length) / 2);
+                        try { Console.SetCursorPosition(left, Console.CursorTop); } catch { /* ignore */ }
+                        Console.WriteLine(text);
+                    }
+                    else
+                    {
+                        Console.WriteLine(text);
+                    }
+                }
+                finally
+                {
+                    Console.ForegroundColor = prev;
+                }
+            }
+
+            public static void WriteLineColor(string text, ConsoleColor color)
+            {
+                WriteLineInternal(text, color, centered: true);
+            }
+
+            public static void WriteColor(string text, ConsoleColor color, bool centered = false)
+            {
+                var prev = Console.ForegroundColor;
+                try
+                {
+                    Console.ForegroundColor = color;
+                    if (centered)
+                    {
+                        if (text == null) text = "";
+                        int left = Math.Max(0, (Console.WindowWidth - text.Length) / 2);
+                        try { Console.SetCursorPosition(left, Console.CursorTop); } catch { /* ignore */ }
+                        Console.Write(text);
+                    }
+                    else
+                    {
+                        Console.Write(text);
+                    }
+                }
+                finally
+                {
+                    Console.ForegroundColor = prev;
+                }
+            }
+
+
+            public static void WriteCentered(string text, ConsoleColor color = ConsoleColor.White)
+            {
+                WriteLineInternal(text, color, centered: true);
+            }
+
+            public static void WriteCenteredFormat(string format, params object[] args)
+            {
+                string text = string.Format(format, args);
+                WriteCentered(text);
+            }
+
+            public static void WriteCenteredBox(string title, string subtitle = null, ConsoleColor borderColor = ConsoleColor.Cyan, ConsoleColor titleColor = ConsoleColor.Cyan, ConsoleColor subtitleColor = ConsoleColor.DarkCyan)
+            {
+                if (title == null) title = "";
+                subtitle = subtitle ?? "";
+
+                int innerMax = Math.Max(title.Length, subtitle.Length);
+                int desiredInner = innerMax + 4; 
+                int maxInner = Math.Max(10, Math.Min(Console.WindowWidth - 6, desiredInner));
+                int innerWidth = maxInner;
+                int boxWidth = innerWidth + 2; 
+                int left = Math.Max(0, (Console.WindowWidth - boxWidth) / 2);
+
+                string horizontal = new string('-', innerWidth);
+                string top = "+" + horizontal + "+";
+
+                string CenterIn(int width, string s)
+                {
+                    if (s == null) s = "";
+                    if (s.Length >= width) return s.Substring(0, width);
+                    int pad = width - s.Length;
+                    int leftPad = pad / 2;
+                    int rightPad = pad - leftPad;
+                    return new string(' ', leftPad) + s + new string(' ', rightPad);
+                }
+
+           
+                try { Console.SetCursorPosition(left, Console.CursorTop); } catch { }
+                Console.ForegroundColor = borderColor;
+                Console.WriteLine(top);
+
+          
+                try { Console.SetCursorPosition(left, Console.CursorTop); } catch { }
+                Console.Write("|" + CenterIn(innerWidth, "") + "|");
+                Console.WriteLine();
+
+               
+                try { Console.SetCursorPosition(left, Console.CursorTop); } catch { }
+                Console.ForegroundColor = borderColor;
+                Console.Write("|");
+                Console.ForegroundColor = titleColor;
+                Console.Write(CenterIn(innerWidth, title));
+                Console.ForegroundColor = borderColor;
+                Console.WriteLine("|");
+
+             
+                try { Console.SetCursorPosition(left, Console.CursorTop); } catch { }
+                Console.ForegroundColor = borderColor;
+                Console.Write("|");
+                Console.ForegroundColor = subtitleColor;
+                Console.Write(CenterIn(innerWidth, subtitle));
+                Console.ForegroundColor = borderColor;
+                Console.WriteLine("|");
+
+                try { Console.SetCursorPosition(left, Console.CursorTop); } catch { }
+                Console.Write("|" + CenterIn(innerWidth, "") + "|");
+                Console.WriteLine();
+
+                try { Console.SetCursorPosition(left, Console.CursorTop); } catch { }
+                Console.WriteLine(top);
+
+                Console.ResetColor();
+            }
+
+            public static void Header(string title)
+            {
+                Console.WriteLine();
+                WriteCentered($"=== {title} ===", ConsoleColor.Cyan);
+                Separator();
+            }
+
+            public static void AppBanner()
+            {
+                Console.Clear();
+                // Use boxed title
+                WriteCenteredBox("Employee Shift & Task Organizer", "Organize shifts, attendance and tasks");
+                Separator();
+                Console.WriteLine();
+            }
+
+            public static void Separator(int width = 110, char ch = '-')
+            {
+                var line = new string(ch, Math.Min(width, Console.WindowWidth));
+                WriteCentered(line, ConsoleColor.DarkGray);
+            }
+
+            public static void BlankLine(int count = 1)
+            {
+                for (int i = 0; i < count; i++) Console.WriteLine();
+            }
+
+            public static void PrintMenu(IEnumerable<string> options)
+            {
+                foreach (var opt in options)
+                    WriteCentered(opt);
+            }
+
+            // Clear a specific console buffer line safely
+            private static void ClearLineAt(int line)
+            {
+                try
+                {
+                    if (line < 0 || line >= Console.BufferHeight) return;
+                    int curTop = Console.CursorTop;
+                    Console.SetCursorPosition(0, line);
+                    Console.Write(new string(' ', Console.WindowWidth));
+                    // restore cursor to original top
+                    if (curTop <= Console.BufferHeight - 1)
+                        try { Console.SetCursorPosition(0, curTop); } catch { }
+                }
+                catch
+                {
+                    // ignore exceptions from console being resized
+                }
+            }
+            public static string ReadInputSameLineCentered(string prompt)
+            {
+                Console.WriteLine();
+                string display = prompt.TrimEnd() + " ";
+                int left = Math.Max(0, (Console.WindowWidth - (display.Length + 1)) / 2);
+
+                try { Console.SetCursorPosition(left, Console.CursorTop); } catch { /* ignore */ }
+                Console.Write(display);
+
+                int inputStartLeft = Math.Min(Console.WindowWidth - 1, left + display.Length);
+                int inputTop = Console.CursorTop;
+                try { Console.SetCursorPosition(inputStartLeft, inputTop); } catch { /* ignore */ }
+
+                var buffer = new List<char>();
+                while (true)
+                {
+                    var key = Console.ReadKey(intercept: true);
+
+                    if (key.Key == ConsoleKey.Enter)
+                    {
+                        Console.WriteLine();
+                        return new string(buffer.ToArray());
+                    }
+
+                    if (key.Key == ConsoleKey.Escape)
+                    {
+                        Console.WriteLine();
+                        return null;
+                    }
+
+                    if (key.Key == ConsoleKey.Backspace)
+                    {
+                        if (buffer.Count > 0)
+                        {
+                            buffer.RemoveAt(buffer.Count - 1);
+                            RenderInput(buffer, inputStartLeft, inputTop, masked: false);
+                        }
+                        continue;
+                    }
+
+                    // Ignore other control characters
+                    if (char.IsControl(key.KeyChar)) continue;
+
+                    buffer.Add(key.KeyChar);
+                    Console.Write(key.KeyChar);
+                }
+            }
+
+            // Password input on same line as prompt, with hint displayed centered on next line.
+            // - allowToggle: if true, Ctrl+T toggles visibility; if false, toggle disabled.
+            // - Esc cancels and returns null.
+            public static string ReadPasswordSameLineCentered(string prompt, bool allowToggle = true)
+            {
+                Console.WriteLine();
+                string display = prompt.TrimEnd() + " ";
+                int left = Math.Max(0, (Console.WindowWidth - (display.Length + 1)) / 2);
+
+                try { Console.SetCursorPosition(left, Console.CursorTop); } catch { /* ignore */ }
+                Console.Write(display);
+
+                int inputStartLeft = Math.Min(Console.WindowWidth - 1, left + display.Length);
+                int inputTop = Console.CursorTop;
+
+                // Write hint on the next centered line so it does not interfere with input
+                int hintRow = inputTop + 1;
+                try { Console.SetCursorPosition(0, hintRow); } catch { /* ignore */ }
+                string hint = (allowToggle ? "(Ctrl+T to toggle visibility)  " : "") + "(Esc to go back)";
+                WriteCentered(hint, ConsoleColor.DarkGray);
+
+                // Restore cursor to input position
+                try { Console.SetCursorPosition(inputStartLeft, inputTop); } catch { /* ignore */ }
+
+                var buffer = new List<char>();
+                bool masked = true;
+
+                while (true)
+                {
+                    var key = Console.ReadKey(intercept: true);
+
+                    // Toggle visibility with Ctrl+T (if allowed)
+                    if (allowToggle && (key.Modifiers & ConsoleModifiers.Control) != 0 && key.Key == ConsoleKey.T)
+                    {
+                        masked = !masked;
+                        RenderInput(buffer, inputStartLeft, inputTop, masked);
+                        continue;
+                    }
+
+                    if (key.Key == ConsoleKey.Escape)
+                    {
+                        Console.WriteLine();
+                        // Clear the hint line so subsequent centered messages don't overlap it
+                        ClearLineAt(hintRow);
+                        try { Console.SetCursorPosition(0, Math.Min(hintRow + 1, Console.BufferHeight - 1)); } catch { }
+                        return null;
+                    }
+
+                    if (key.Key == ConsoleKey.Enter)
+                    {
+                        Console.WriteLine();
+                        // Clear the hint line so subsequent centered messages don't overlap it
+                        ClearLineAt(hintRow);
+                        try { Console.SetCursorPosition(0, Math.Min(hintRow + 1, Console.BufferHeight - 1)); } catch { }
+                        return new string(buffer.ToArray());
+                    }
+
+                    if (key.Key == ConsoleKey.Backspace)
+                    {
+                        if (buffer.Count > 0)
+                        {
+                            buffer.RemoveAt(buffer.Count - 1);
+                            RenderInput(buffer, inputStartLeft, inputTop, masked);
+                        }
+                        continue;
+                    }
+
+                    if (char.IsControl(key.KeyChar)) continue;
+
+                    buffer.Add(key.KeyChar);
+                    if (masked) Console.Write('*'); else Console.Write(key.KeyChar);
+                }
+            }
+
+            // Backwards-compatible wrapper used elsewhere in code.
+            // If mask==true => behave like ReadPasswordSameLineCentered (supports Esc + optional toggle).
+            // If mask==false => behave like ReadInputSameLineCentered (supports Esc).
+            public static string ReadInputCentered(string prompt, bool mask = false, bool allowToggle = true)
+            {
+                if (mask)
+                    return ReadPasswordSameLineCentered(prompt, allowToggle);
+                else
+                    return ReadInputSameLineCentered(prompt);
+            }
+
+            // -------------------------
+            // Private rendering helper
+            // -------------------------
+            private static void RenderInput(List<char> input, int startLeft, int startTop, bool masked)
+            {
+                try
+                {
+                    if (startTop < 0 || startTop >= Console.BufferHeight) return;
+                    if (startLeft < 0) startLeft = 0;
+
+                    Console.SetCursorPosition(startLeft, startTop);
+
+                    int inputLength = input.Count;
+                    if (masked)
+                        Console.Write(new string('*', inputLength));
+                    else
+                        Console.Write(new string(input.ToArray()));
+
+                    // Clear any remaining characters from previous longer input by writing a space
+                    int currentCol = startLeft + inputLength;
+                    if (currentCol < Console.BufferWidth)
+                    {
+                        Console.SetCursorPosition(currentCol, startTop);
+                        Console.Write(' ');
+                    }
+
+                    // Move cursor to end of input (clamped to window)
+                    int cursorPos = Math.Min(startLeft + inputLength, Console.WindowWidth - 1);
+                    Console.SetCursorPosition(cursorPos, startTop);
+                }
+                catch
+                {
+                    // swallow any exceptions caused by console size changes
+                }
+            }
+        }
+
+        // -------------------- GLOBAL EMPLOYEE LIST --------------------
+        static List<Employee> employees = new List<Employee>();
+
+        // -------------------- USER & FILE HANDLING --------------------
+        class User
+        {
+            public string Username { get; set; }
+            public string Password { get; set; }
+            public string Role { get; set; }
+            public string FullName { get; set; }
+
+            public User(string username, string password, string role, string fullName)
+            {
+                Username = username;
+                Password = password;
+                Role = role;
+                FullName = fullName;
+            }
+        }
+
+        class UserManager
+        {
+            public string path = @"users.txt";
+
+            // Note: CreateUser now uses centered input and supports Esc to cancel (go back).
+            public void CreateUser(string role, ScheduleManager scheduleManager = null)
+            {
+                try
+                {
+                    string username;
+                    while (true)
+                    {
+                        username = Ui.ReadInputCentered($"Enter {role} username:");
+                        if (username == null)
+                        {
+                            Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                            Ui.BlankLine();
+                            return;
+                        }
+
+                        if (string.IsNullOrWhiteSpace(username))
+                        {
+                            Ui.WriteLineColor("Username cannot be empty.", ConsoleColor.Yellow);
+                            continue;
+                        }
+
+                        if (UsernameExists(username))
+                        {
+                            Ui.WriteLineColor("Username already taken. Enter a different username.", ConsoleColor.Red);
+                            Ui.BlankLine();
+                        }
+                        else break;
+                    }
+
+                    string password = Ui.ReadInputCentered($"Enter {role} password:", mask: true);
+                    if (password == null)
+                    {
+                        Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                        Ui.BlankLine();
+                        return;
+                    }
+
+                    string fullName = Ui.ReadInputCentered("Enter full name:");
+                    if (fullName == null)
+                    {
+                        Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                        Ui.BlankLine();
+                        return;
+                    }
+
+                    string idPart = "";
+
+                    if (role == "Employee" && scheduleManager != null)
+                    {
+                        int empID = Program.employees.Count > 0 ? Program.employees.Max(e => e.ID) + 1 : 1;
+                        idPart = empID.ToString();
+                        Ui.WriteLineColor($"Assigned Employee ID: {empID}", ConsoleColor.Green);
+                        Ui.BlankLine();
+
+                        DateTime start, end;
+                        string task, daysInput, daysCanonical;
+
+                        while (true)
+                        {
+                            string sIn = Ui.ReadInputCentered("Shift Time In (HH:mm):");
+                            if (sIn == null)
+                            {
+                                Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                                Ui.BlankLine();
+                                return;
+                            }
+                            if (!DateTime.TryParse(sIn, out start))
+                            {
+                                Ui.WriteLineColor("Invalid time format.", ConsoleColor.Red);
+                                Ui.BlankLine();
+                                continue;
+                            }
+
+                            string sOut = Ui.ReadInputCentered("Shift Time Out (HH:mm):");
+                            if (sOut == null)
+                            {
+                                Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                                Ui.BlankLine();
+                                return;
+                            }
+                            if (!DateTime.TryParse(sOut, out end))
+                            {
+                                Ui.WriteLineColor("Invalid time format.", ConsoleColor.Red);
+                                Ui.BlankLine();
+                                continue;
+                            }
+
+                            if (end <= start)
+                            {
+                                Ui.WriteLineColor("Shift Time Out must be after Time In.", ConsoleColor.Red);
+                                Ui.BlankLine();
+                                continue;
+                            }
+
+                            string t = Ui.ReadInputCentered("Task:");
+                            if (t == null) { Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow); Ui.BlankLine(); return; }
+                            task = t.Trim();
+
+                            // Days prompt simplified per request
+                            string d = Ui.ReadInputCentered("Days (M/T/W/TH/F/SAT/SUN e.g. M/TH/F or MTHFSUN):");
+                            if (d == null) { Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow); Ui.BlankLine(); return; }
+                            daysInput = d.Trim();
+
+                            var newDaysSet = ParseDays(daysInput);
+                            if (newDaysSet.Count == 0)
+                            {
+                                Ui.WriteLineColor("No valid days entered. Use codes like M/T/W/TH/F/SAT/SUN.", ConsoleColor.Yellow);
+                                Ui.BlankLine();
+                                continue;
+                            }
+                            daysCanonical = FormatDays(newDaysSet);
+
+                            // Only block if: overlapping time + overlapping day(s) + same task (or both tasks blank)
+                            var blockingConflicts = new List<(Employee emp, HashSet<string> overlap)>();
+
+                            foreach (var other in Program.employees.Where(e => e.Status == "Active"))
+                            {
+                                if (other.EmployeeShift.StartTime == DateTime.MinValue ||
+                                    other.EmployeeShift.EndTime == DateTime.MinValue)
+                                    continue;
+
+                                var otherDaysSet = ParseDays(other.Days ?? "");
+                                if (otherDaysSet.Count == 0) continue;
+
+                                var dayOverlap = DaySetsIntersection(newDaysSet, otherDaysSet);
+                                if (dayOverlap.Count == 0) continue;
+
+                                bool timeOverlap = TimesOverlap(start, end, other.EmployeeShift.StartTime, other.EmployeeShift.EndTime);
+                                if (!timeOverlap) continue;
+
+                                string otherTask = (other.Assignment?.TaskName ?? "").Trim();
+                                bool tasksSame = string.Equals(task, otherTask, StringComparison.OrdinalIgnoreCase) ||
+                                                 (string.IsNullOrWhiteSpace(task) && string.IsNullOrWhiteSpace(otherTask));
+
+                                if (tasksSame)
+                                    blockingConflicts.Add((other, dayOverlap));
+                            }
+
+                            if (blockingConflicts.Count == 0)
+                            {
+                                var emp = new Employee
+                                {
+                                    Username = username,
+                                    Name = fullName,
+                                    Status = "Active",
+                                    ID = empID,
+                                    Days = daysCanonical
+                                };
+                                emp.SetShift(start, end);
+                                emp.AssignTask(task);
+                                Program.employees.Add(emp);
+                                scheduleManager.SaveEmployee(emp);
+
+                                Ui.WriteLineColor("Employee schedule saved.", ConsoleColor.Green);
+                                Ui.BlankLine();
+                                break;
+                            }
+
+                            Ui.WriteLineColor("Blocking schedule conflicts (same task & overlapping time & day):", ConsoleColor.Red);
+                            foreach (var c in blockingConflicts)
+                            {
+                                Ui.WriteLineColor(
+                                    $"- {c.emp.Name} (ID {c.emp.ID}) Task: {c.emp.Assignment.TaskName} Overlap Days: {FormatDays(c.overlap)} Time: {c.emp.EmployeeShift.StartTime:HH:mm}-{c.emp.EmployeeShift.EndTime:HH:mm}",
+                                    ConsoleColor.Red);
+                            }
+                            Ui.BlankLine();
+                            Ui.WriteLineColor("Enter a different time, task, or days.", ConsoleColor.Cyan);
+                            Ui.BlankLine();
+                        }
+                    }
+
+                    File.AppendAllText(path, role == "Employee"
+                        ? $"{username},{password},{role},{fullName},{idPart}\n"
+                        : $"{username},{password},{role},{fullName}\n");
+
+                    Ui.WriteLineColor($"{role} account created successfully!", ConsoleColor.Green);
+                    Ui.BlankLine();
+                }
+                catch (Exception ex)
+                {
+                    Ui.WriteLineColor($"Error: {ex.Message}", ConsoleColor.Red);
+                    Ui.BlankLine();
+                }
+            }
+
+            public List<Employee> LoadEmployeesFromUsers()
+            {
+                var list = new List<Employee>();
+                if (!File.Exists(path)) return list;
+
+                foreach (var line in File.ReadAllLines(path))
+                {
+                    var parts = line.Split(',');
+                    if (parts.Length >= 4 && parts[2] == "Employee")
+                    {
+                        int empID = 0;
+                        if (parts.Length >= 5 && int.TryParse(parts[4], out int parsed))
+                            empID = parsed;
+
+                        var emp = new Employee
+                        {
+                            ID = empID,
+                            Username = parts[0],
+                            Name = parts[3],
+                            Status = "Active",
+                            Days = ""
+                        };
+                        emp.SetShift(DateTime.MinValue, DateTime.MinValue);
+                        emp.AssignTask("");
+                        list.Add(emp);
+                    }
+                }
+                return list;
+            }
+
+            private bool UsernameExists(string username)
+            {
+                if (!File.Exists(path)) return false;
+                return File.ReadAllLines(path)
+                    .Any(line => line.Split(',')[0].Equals(username, StringComparison.OrdinalIgnoreCase));
+            }
+
+            public bool OwnerExists()
+            {
+                if (!File.Exists(path)) return false;
+                return File.ReadAllLines(path)
+                    .Any(line => line.Split(',').Length >= 3 && line.Split(',')[2] == "Owner");
+            }
+
+            public User Login(string username, string password)
+            {
+                if (!File.Exists(path)) return null;
+                foreach (var line in File.ReadAllLines(path))
+                {
+                    var parts = line.Split(',');
+                    if (parts.Length >= 4 && parts[0] == username && parts[1] == password)
+                        return new User(parts[0], parts[1], parts[2], parts[3]);
+                }
+                return null;
+            }
+
+            public void ListUsers()
+            {
+                if (!File.Exists(path))
+                {
+                    Ui.WriteLineColor("No users found.", ConsoleColor.Yellow);
+                    return;
+                }
+
+                Ui.Header("User List");
+
+                // Read all users into objects
+                var users = File.ReadAllLines(path)
+                    .Select(line =>
+                    {
+                        var parts = line.Split(',');
+                        return new
+                        {
+                            Username = parts.Length > 0 ? parts[0] : "",
+                            Password = parts.Length > 1 ? parts[1] : "",
+                            Role = parts.Length > 2 ? parts[2] : "",
+                            FullName = parts.Length > 3 ? parts[3] : ""
+                        };
+                    })
+                    .ToList();
+
+                if (users.Count == 0)
+                {
+                    Ui.WriteLineColor("No users found.", ConsoleColor.Yellow);
+                    return;
+                }
+
+                // Define preferred role order
+                var preferredOrder = new List<string> { "Owner", "Supervisor", "Employee" };
+
+                // Determine roles present, ordered by preferredOrder first, then alphabetically for any other roles
+                var rolesPresent = users.Select(u => u.Role)
+                                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                                        .OrderBy(r =>
+                                        {
+                                            int idx = preferredOrder.FindIndex(pr => string.Equals(pr, r, StringComparison.OrdinalIgnoreCase));
+                                            return idx >= 0 ? idx : preferredOrder.Count + r.GetHashCode();
+                                        })
+                                        .ToList();
+
+                // Build groups per role (preserving creation order from file)
+                var groups = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                foreach (var role in rolesPresent)
+                {
+                    groups[role] = users.Where(u => string.Equals(u.Role, role, StringComparison.OrdinalIgnoreCase))
+                                        .Select(u => string.IsNullOrWhiteSpace(u.FullName) ? u.Username : $"{u.Username} ({u.FullName})")
+                                        .ToList();
+                }
+
+                // Determine column width based on console width and number of roles
+                int roleCount = Math.Max(1, rolesPresent.Count);
+                int spacing = 3; // spaces between columns
+                int totalSpacing = spacing * (roleCount - 1);
+                int columnWidth = Math.Max(15, (Console.WindowWidth - totalSpacing) / roleCount);
+                // Cap to a reasonable width
+                columnWidth = Math.Min(columnWidth, 40);
+
+                // Print header row with role names
+                var headerCells = rolesPresent.Select(r => r.PadRight(columnWidth)).ToArray();
+                Ui.WriteCentered(string.Join(new string(' ', spacing), headerCells), ConsoleColor.Cyan);
+                Ui.Separator(60);
+
+                // Print rows: iterate up to the largest group size
+                int maxRows = groups.Values.Any() ? groups.Values.Max(l => l.Count) : 0;
+                for (int i = 0; i < maxRows; i++)
+                {
+                    var rowCells = new List<string>();
+                    foreach (var role in rolesPresent)
+                    {
+                        var list = groups[role];
+                        string cell = i < list.Count ? list[i] : "";
+                        if (cell.Length > columnWidth) cell = cell.Substring(0, columnWidth - 3) + "...";
+                        rowCells.Add(cell.PadRight(columnWidth));
+                    }
+                    Ui.WriteCentered(string.Join(new string(' ', spacing), rowCells), ConsoleColor.White);
+                }
+
+                Ui.Separator(60);
+                Ui.BlankLine();
+            }
+        }
+
+        // -------------------- EMPLOYEE SECTION --------------------
+        abstract class Worker
+        {
+            public int ID;
+            public string Name;
+            public string Status = "Active";
+            public abstract void DisplayInfo();
+        }
+
+        interface IShiftable { void SetShift(DateTime start, DateTime end); }
+        interface ITaskable { void AssignTask(string taskName); }
+
+        class Employee : Worker, IShiftable, ITaskable
+        {
+            public string Username;
+            public Shift EmployeeShift;
+            public Task Assignment;
+            public string Days;
+
+            public Employee()
+            {
+                EmployeeShift = new Shift();
+                Assignment = new Task();
+                Days = "";
+            }
+
+            public void SetShift(DateTime start, DateTime end) { EmployeeShift.StartTime = start; EmployeeShift.EndTime = end; }
+            public void AssignTask(string taskName) { Assignment.TaskName = taskName; }
+
+            // New helper to return the formatted line so we can center it
+            public string GetDisplayLine()
+            {
+                var normDays = Program.FormatDays(Program.ParseDays(Days ?? ""));
+                return string.Format("{0,-6} {1,-18} {2,-12} {3,-8} {4,-8} {5,-18} {6,-18} {7,-10}",
+                    ID,
+                    Name,
+                    Username,
+                    EmployeeShift.StartTime == DateTime.MinValue ? "--:--" : EmployeeShift.StartTime.ToString("HH:mm"),
+                    EmployeeShift.EndTime == DateTime.MinValue ? "--:--" : EmployeeShift.EndTime.ToString("HH:mm"),
+                    string.IsNullOrWhiteSpace(Assignment.TaskName) ? "-" : Assignment.TaskName,
+                    string.IsNullOrWhiteSpace(normDays) ? "-" : normDays,
+                    Status);
+            }
+
+            // Keep DisplayInfo for compatibility, but now it centers output
+            public override void DisplayInfo()
+            {
+                Ui.WriteCentered(GetDisplayLine());
+            }
+        }
+
+        class Shift { public DateTime StartTime; public DateTime EndTime; }
+        class Task { public string TaskName; }
+
+        // -------------------- SCHEDULE FILE HANDLING --------------------
+        class ScheduleManager
+        {
+            public string path = @"schedules.txt";
+
+            public void SaveEmployee(Employee emp)
+            {
+                using var sw = File.AppendText(path);
+                sw.WriteLine($"{emp.ID},{emp.Name},{emp.EmployeeShift.StartTime:HH:mm},{emp.EmployeeShift.EndTime:HH:mm},{emp.Assignment.TaskName},{emp.Days},{emp.Status},{emp.Username}");
+            }
+
+            public List<Employee> LoadEmployees()
+            {
+                var list = new List<Employee>();
+                if (!File.Exists(path)) return list;
+
+                foreach (var line in File.ReadAllLines(path))
+                {
+                    var parts = line.Split(',');
+                    if (parts.Length >= 7)
+                    {
+                        var emp = new Employee
+                        {
+                            ID = int.Parse(parts[0]),
+                            Name = parts[1]
+                        };
+                        emp.EmployeeShift.StartTime = DateTime.TryParseExact(parts[2], "HH:mm", null, System.Globalization.DateTimeStyles.None, out var s)
+                            ? s : DateTime.MinValue;
+                        emp.EmployeeShift.EndTime = DateTime.TryParseExact(parts[3], "HH:mm", null, System.Globalization.DateTimeStyles.None, out var e)
+                            ? e : DateTime.MinValue;
+                        emp.Assignment.TaskName = parts[4];
+
+                        if (parts.Length >= 8)
+                        {
+                            emp.Days = parts[5];
+                            emp.Status = parts[6];
+                            emp.Username = parts[7];
+                        }
+                        else
+                        {
+                            emp.Days = "";
+                            emp.Status = parts[5];
+                            emp.Username = parts[6];
+                        }
+                        list.Add(emp);
+                    }
+                }
+                return list;
+            }
+
+            public void OverwriteEmployees(List<Employee> list)
+            {
+                using var sw = new StreamWriter(path, false);
+                foreach (var emp in list)
+                    sw.WriteLine($"{emp.ID},{emp.Name},{emp.EmployeeShift.StartTime:HH:mm},{emp.EmployeeShift.EndTime:HH:mm},{emp.Assignment.TaskName},{emp.Days},{emp.Status},{emp.Username}");
+            }
+        }
+
+        // -------------------- ATTENDANCE --------------------
+        class Attendance
+        {
+            public string path = @"attendance.txt";
+            public string monthlyPath = @"monthly_attendance.txt";
+
+            public void ViewAttendanceByDate(string date)
+            {
+                if (string.IsNullOrWhiteSpace(date))
+                    date = DateTime.Now.ToString("yyyy-MM-dd");
+
+                Ui.Header($"Attendance (All Employees) for {date}");
+                Ui.WriteCenteredFormat("{0,-6} {1,-18} {2,-12} {3,-12} {4,-8} {5,-8} {6,-12} {7,-10}",
+                    "ID", "Name", "Username", "Date", "TimeIn", "TimeOut", "Status", "Task");
+                Ui.Separator(110);
+
+                var attendanceLines = File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>();
+
+                foreach (var emp in Program.employees.OrderBy(e => e.ID))
+                {
+                    if (emp.Status != "Active") continue; // show only active employees (can change if needed)
+
+                    // Find matching record(s) by username+date
+                    var records = attendanceLines
+                        .Select(l => l.Split(','))
+                        .Where(p => p.Length >= 5 && p[0].Equals(emp.Username, StringComparison.OrdinalIgnoreCase) && p[1] == date)
+                        .ToList();
+
+                    string timeIn = "--:--";
+                    string timeOut = "--:--";
+                    string status = "";
+
+                    if (records.Count > 0)
+                    {
+                        // Use first record's TimeIn and last record's TimeOut (if multiple lines were ever added)
+                        var first = records.First();
+                        var last = records.Last();
+
+                        if (!string.IsNullOrWhiteSpace(first[2])) timeIn = first[2];
+                        if (!string.IsNullOrWhiteSpace(last[3])) timeOut = last[3];
+                        status = last[4];
+                    }
+
+                    string row = string.Format("{0,-6} {1,-18} {2,-12} {3,-12} {4,-8} {5,-8} {6,-12} {7,-10}",
+                        emp.ID,
+                        emp.Name,
+                        emp.Username,
+                        date,
+                        timeIn == "--:--" ? "" : timeIn,
+                        timeOut == "--:--" ? "" : timeOut,
+                        string.IsNullOrWhiteSpace(status) ? "" : status,
+                        string.IsNullOrWhiteSpace(emp.Assignment.TaskName) ? "-" : emp.Assignment.TaskName
+                    );
+
+                    Ui.WriteCentered(row);
+                }
+
+                Ui.Separator(110);
+                Ui.BlankLine();
+            }
+
+            // New: view used for marking — replaces username+date columns with "Schedule" and removes Task column so schedule fits
+            public void ViewAttendanceForMarking(string date)
+            {
+                if (string.IsNullOrWhiteSpace(date))
+                    date = DateTime.Now.ToString("yyyy-MM-dd");
+
+                Ui.Header($"Attendance (All Employees) for {date}");
+                // Header: ID | Name | Schedule | TimeIn | TimeOut | Status
+                Ui.WriteCenteredFormat("{0,-6} {1,-18} {2,-42} {3,-8} {4,-8} {5,-12}",
+                    "ID", "Name", "Schedule", "TimeIn", "TimeOut", "Status");
+                Ui.Separator(140);
+
+                var attendanceLines = File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>();
+
+                foreach (var emp in Program.employees.OrderBy(e => e.ID))
+                {
+                    if (emp.Status != "Active") continue;
+
+                    // Find matching record(s) by username+date (so we still show their existing timein/timeout/status)
+                    var records = attendanceLines
+                        .Select(l => l.Split(','))
+                        .Where(p => p.Length >= 5 && p[0].Equals(emp.Username, StringComparison.OrdinalIgnoreCase) && p[1] == date)
+                        .ToList();
+
+                    string timeIn = "";
+                    string timeOut = "";
+                    string status = "";
+
+                    if (records.Count > 0)
+                    {
+                        var first = records.First();
+                        var last = records.Last();
+                        if (first.Length > 2 && !string.IsNullOrWhiteSpace(first[2])) timeIn = first[2];
+                        if (last.Length > 3 && !string.IsNullOrWhiteSpace(last[3])) timeOut = last[3];
+                        if (last.Length > 4) status = last[4];
+                    }
+
+                    // Build schedule display: "HH:mm-HH:mm | Days" (task removed so schedule fits)
+                    string schedStart = emp.EmployeeShift.StartTime == DateTime.MinValue ? "--:--" : emp.EmployeeShift.StartTime.ToString("HH:mm");
+                    string schedEnd = emp.EmployeeShift.EndTime == DateTime.MinValue ? "--:--" : emp.EmployeeShift.EndTime.ToString("HH:mm");
+                    string days = string.IsNullOrWhiteSpace(emp.Days) ? "-" : emp.Days;
+                    string scheduleStr = $"{schedStart}-{schedEnd} | {days}";
+
+                    // Truncate scheduleStr if too long for column
+                    int schedColWidth = 42;
+                    if (scheduleStr.Length > schedColWidth) scheduleStr = scheduleStr.Substring(0, schedColWidth - 3) + "...";
+
+                    string row = string.Format("{0,-6} {1,-18} {2,-42} {3,-8} {4,-8} {5,-12}",
+                        emp.ID,
+                        emp.Name,
+                        scheduleStr,
+                        string.IsNullOrWhiteSpace(timeIn) ? "" : timeIn,
+                        string.IsNullOrWhiteSpace(timeOut) ? "" : timeOut,
+                        string.IsNullOrWhiteSpace(status) ? "" : status
+                    );
+
+                    Ui.WriteCentered(row);
+                }
+
+                Ui.Separator(140);
+                Ui.BlankLine();
+            }
+
+            public void TimeIn(string username)
+            {
+                string date = DateTime.Now.ToString("yyyy-MM-dd");
+                string time = DateTime.Now.ToString("HH:mm");
+                using var sw = File.AppendText(path);
+                sw.WriteLine($"{username},{date},{time},,");
+                Ui.WriteLineColor($"Time In recorded at {time}.", ConsoleColor.Green);
+                Ui.BlankLine();
+            }
+
+            public void TimeOut(string username)
+            {
+                if (!File.Exists(path))
+                {
+                    Ui.WriteLineColor("No attendance record found.", ConsoleColor.Red);
+                    Ui.BlankLine();
+                    return;
+                }
+
+                var lines = File.ReadAllLines(path);
+                string date = DateTime.Now.ToString("yyyy-MM-dd");
+                bool found = false;
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    var parts = lines[i].Split(',');
+                    if (parts.Length >= 5 && parts[0] == username && parts[1] == date && string.IsNullOrEmpty(parts[3]))
+                    {
+                        parts[3] = DateTime.Now.ToString("HH:mm");
+                        lines[i] = string.Join(",", parts);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (found)
+                {
+                    File.WriteAllLines(path, lines);
+                    Ui.WriteLineColor($"Time Out recorded at {DateTime.Now:HH:mm}.", ConsoleColor.Green);
+                }
+                else
+                {
+                    Ui.WriteLineColor("No Time In found for today.", ConsoleColor.Red);
+                }
+                Ui.BlankLine();
+            }
+
+            // Existing single-user mark method (kept for compatibility)
+            public void MarkAttendance(string username, string date, string status)
+            {
+                if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(date) || string.IsNullOrWhiteSpace(status))
+                {
+                    Ui.WriteLineColor("Username, date, and status are required.", ConsoleColor.Red);
+                    Ui.BlankLine();
+                    return;
+                }
+
+                string normalizedStatus = status.Trim().ToUpperInvariant();
+                if (normalizedStatus == "NO-TIME-OUT" || normalizedStatus == "NO_TIME_OUT")
+                    normalizedStatus = "NO TIME OUT";
+
+                void AppendAbsentRecord()
+                {
+                    using var sw = File.AppendText(path);
+                    sw.WriteLine($"{username},{date},,,ABSENT");
+                    Ui.WriteLineColor($"Attendance for {username} on {date} marked as ABSENT.", ConsoleColor.Green);
+                    UpdateMonthlyAttendance(username, date, "ABSENT");
+                    Ui.BlankLine();
+                }
+
+                if (!File.Exists(path))
+                {
+                    if (normalizedStatus == "ABSENT")
+                    {
+                        AppendAbsentRecord();
+                    }
+                    else
+                    {
+                        Ui.WriteLineColor("No attendance records yet. You can still mark ABSENT.", ConsoleColor.Yellow);
+                        Ui.BlankLine();
+                    }
+                    return;
+                }
+
+                var lines = File.ReadAllLines(path);
+                bool found = false;
+
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    var parts = lines[i].Split(',');
+                    if (parts.Length >= 5 && parts[0] == username && parts[1] == date)
+                    {
+                        parts[4] = normalizedStatus;
+                        lines[i] = string.Join(",", parts);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (found)
+                {
+                    File.WriteAllLines(path, lines);
+                    Ui.WriteLineColor($"Attendance for {username} on {date} marked as {normalizedStatus}.", ConsoleColor.Green);
+                    UpdateMonthlyAttendance(username, date, normalizedStatus);
+                }
+                else
+                {
+                    if (normalizedStatus == "ABSENT")
+                    {
+                        AppendAbsentRecord();
+                    }
+                    else
+                    {
+                        Ui.WriteLineColor("Record not found. Mark ABSENT if no Time In/Out.", ConsoleColor.Yellow);
+                    }
+                }
+                Ui.BlankLine();
+            }
+
+            // New: batch mark attendance for multiple usernames (username must be valid)
+            public void MarkAttendanceBatch(IEnumerable<string> usernames, string date, string status)
+            {
+                if (usernames == null) return;
+                var list = usernames.ToList();
+                if (list.Count == 0)
+                {
+                    Ui.WriteLineColor("No users selected to mark.", ConsoleColor.Yellow);
+                    Ui.BlankLine();
+                    return;
+                }
+
+                // Map status codes already converted by caller
+                string mapped = status?.Trim().ToUpperInvariant();
+                if (mapped == "NO-TIME-OUT" || mapped == "NO_TIME_OUT") mapped = "NO TIME OUT";
+
+                foreach (var u in list)
+                {
+                    // Defensive: trim
+                    var username = u?.Trim();
+                    if (string.IsNullOrWhiteSpace(username)) continue;
+
+                    // Use existing single-user method to preserve behavior (and monthly updates)
+                    MarkAttendance(username, date, mapped);
+                }
+
+                Ui.WriteLineColor($"Batch marking completed for {list.Count} user(s).", ConsoleColor.Green);
+                Ui.BlankLine();
+            }
+
+            public void ClearAttendanceForDate(string date)
+            {
+                if (!File.Exists(path))
+                {
+                    Ui.WriteLineColor("No attendance records to clear.", ConsoleColor.Yellow);
+                    Ui.BlankLine();
+                    return;
+                }
+
+                var kept = new List<string>();
+                int removed = 0;
+                foreach (var line in File.ReadAllLines(path))
+                {
+                    var parts = line.Split(',');
+                    if (parts.Length >= 2 && parts[1] == date)
+                        removed++;
+                    else
+                        kept.Add(line);
+                }
+
+                File.WriteAllLines(path, kept);
+                Ui.WriteLineColor(
+                    removed > 0
+                        ? $"Cleared {removed} record(s) for {date}."
+                        : $"No records for {date} to clear.",
+                    ConsoleColor.Green);
+                Ui.BlankLine();
+            }
+
+            private void UpdateMonthlyAttendance(string username, string date, string status)
+            {
+                var pieces = date.Split('-');
+                if (pieces.Length < 2) return;
+                string yearMonth = $"{pieces[0]}-{pieces[1]}";
+                status = status.ToUpperInvariant();
+
+                var data = LoadMonthlyData();
+                string key = $"{yearMonth}_{username}_{status}";
+                data[key] = data.ContainsKey(key) ? data[key] + 1 : 1;
+                SaveMonthlyData(data);
+            }
+
+            private Dictionary<string, int> LoadMonthlyData()
+            {
+                var dict = new Dictionary<string, int>();
+                if (!File.Exists(monthlyPath)) return dict;
+
+                foreach (var line in File.ReadAllLines(monthlyPath))
+                {
+                    var parts = line.Split(',');
+                    if (parts.Length == 4 && int.TryParse(parts[3], out int count))
+                    {
+                        string key = $"{parts[0]}_{parts[1]}_{parts[2]}";
+                        dict[key] = count;
+                    }
+                }
+                return dict;
+            }
+
+            private void SaveMonthlyData(Dictionary<string, int> data)
+            {
+                using var sw = new StreamWriter(monthlyPath, false);
+                foreach (var kvp in data)
+                {
+                    var k = kvp.Key.Split('_');
+                    if (k.Length == 3)
+                        sw.WriteLine($"{k[0]},{k[1]},{k[2]},{kvp.Value}");
+                }
+            }
+
+            public void ViewMonthlySummary(string yearMonth = null)
+            {
+                if (yearMonth == null)
+                    yearMonth = DateTime.Now.ToString("yyyy-MM");
+
+                var data = LoadMonthlyData();
+                var summary = new Dictionary<string, Dictionary<string, int>>();
+
+                foreach (var kvp in data)
+                {
+                    var parts = kvp.Key.Split('_'); // yearMonth_username_status
+                    if (parts.Length != 3) continue;
+                    if (parts[0] != yearMonth) continue;
+
+                    string username = parts[1];
+                    string status = parts[2];
+                    int count = kvp.Value;
+
+                    if (!summary.ContainsKey(username))
+                        summary[username] = new Dictionary<string, int> {
+                            { "PRESENT", 0 }, { "LATE", 0 }, { "ABSENT", 0 }, { "NO TIME OUT", 0 }
+                        };
+                    if (summary[username].ContainsKey(status))
+                        summary[username][status] = count;
+                }
+
+                Ui.Header($"Monthly Attendance Summary {yearMonth}");
+                if (summary.Count == 0)
+                {
+                    Ui.WriteLineColor("No records found for this month.", ConsoleColor.Yellow);
+                    Ui.BlankLine();
+                    return;
+                }
+
+                // Print header with ID and Name included
+                Ui.WriteCenteredFormat("{0,-6} {1,-20} {2,-18} {3,-8} {4,-8} {5,-8} {6,-12}",
+                    "ID", "Name", "Username", "Present", "Late", "Absent", "No Time Out");
+                Ui.Separator(100);
+
+                // Order by ID if possible, otherwise by username
+                var ordered = summary.Keys
+                    .Select(u =>
+                    {
+                        var emp = employees.FirstOrDefault(e => string.Equals(e.Username, u, StringComparison.OrdinalIgnoreCase));
+                        return new
+                        {
+                            Username = u,
+                            ID = emp != null ? emp.ID : int.MaxValue,
+                            Name = emp != null ? emp.Name : ""
+                        };
+                    })
+                    .OrderBy(x => x.ID)
+                    .ThenBy(x => x.Username)
+                    .ToList();
+
+                foreach (var info in ordered)
+                {
+                    var counts = summary[info.Username];
+                    string idStr = info.ID == int.MaxValue ? "" : info.ID.ToString();
+                    string nameStr = string.IsNullOrWhiteSpace(info.Name) ? "" : info.Name;
+
+                    Ui.WriteCenteredFormat("{0,-6} {1,-20} {2,-18} {3,-8} {4,-8} {5,-8} {6,-12}",
+                        idStr,
+                        nameStr,
+                        info.Username,
+                        counts.ContainsKey("PRESENT") ? counts["PRESENT"] : 0,
+                        counts.ContainsKey("LATE") ? counts["LATE"] : 0,
+                        counts.ContainsKey("ABSENT") ? counts["ABSENT"] : 0,
+                        counts.ContainsKey("NO TIME OUT") ? counts["NO TIME OUT"] : 0
+                    );
+                }
+
+                Ui.Separator(100);
+                Ui.BlankLine();
+            }
+        }
+
+        // -------------------- UTILS --------------------
+        static HashSet<string> ParseDays(string input)
+        {
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(input)) return result;
+            var tokens = new List<string>();
+            var current = "";
+            foreach (var ch in input.ToUpperInvariant())
+            {
+                if (char.IsLetter(ch))
+                    current += ch;
+                else
+                {
+                    if (current.Length > 0) { tokens.Add(current); current = ""; }
+                }
+            }
+            if (current.Length > 0) tokens.Add(current);
+
+            foreach (var raw in tokens)
+            {
+                var direct = NormalizeDayToken(raw);
+                if (!string.IsNullOrEmpty(direct))
+                {
+                    result.Add(direct);
+                    continue;
+                }
+                foreach (var code in ExpandCompressedDays(raw))
+                    result.Add(code);
+            }
+            return result;
+        }
+
+        static string NormalizeDayToken(string t)
+        {
+            if (string.IsNullOrWhiteSpace(t)) return "";
+            if (t == "TH" || t.StartsWith("THU") || t.StartsWith("THUR")) return "TH";
+            if (t == "M" || t.StartsWith("MON")) return "M";
+            if (t == "T" || t.StartsWith("TU") || t.StartsWith("TUE") || t.StartsWith("TUES")) return "T";
+            if (t == "W" || t.StartsWith("WED")) return "W";
+            if (t == "F" || t.StartsWith("FRI")) return "F";
+            if (t == "SAT" || t == "SA" || t.StartsWith("SATU")) return "SAT";
+            if (t == "SUN" || t == "SU") return "SUN";
+            return "";
+        }
+
+        static IEnumerable<string> ExpandCompressedDays(string token)
+        {
+            var list = new List<string>();
+            int i = 0;
+            while (i < token.Length)
+            {
+                if (i + 3 <= token.Length)
+                {
+                    var tri = token.Substring(i, 3);
+                    if (tri == "SUN") { list.Add("SUN"); i += 3; continue; }
+                    if (tri == "SAT") { list.Add("SAT"); i += 3; continue; }
+                }
+                if (i + 2 <= token.Length)
+                {
+                    var duo = token.Substring(i, 2);
+                    if (duo == "TH") { list.Add("TH"); i += 2; continue; }
+                }
+                char c = token[i];
+                if (c == 'M') { list.Add("M"); i++; continue; }
+                if (c == 'T') { list.Add("T"); i++; continue; }
+                if (c == 'W') { list.Add("W"); i++; continue; }
+                if (c == 'F') { list.Add("F"); i++; continue; }
+                i++;
+            }
+            return list;
+        }
+
+        static bool TimesOverlap(DateTime s1, DateTime e1, DateTime s2, DateTime e2) => s1 < e2 && s2 < e1;
+
+        static HashSet<string> DaySetsIntersection(HashSet<string> a, HashSet<string> b)
+        {
+            var res = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var d in a) if (b.Contains(d)) res.Add(d);
+            return res;
+        }
+
+        static string FormatDays(HashSet<string> days)
+        {
+            if (days == null || days.Count == 0) return "";
+            string[] order = { "M", "T", "W", "TH", "F", "SAT", "SUN" };
+            return string.Join("/", order.Where(d => days.Contains(d)));
+        }
+
+        // -------------------- SUMMARY / SEARCH --------------------
+        static void ViewSummary()
+        {
+            Ui.Header("Employee Summary");
+            if (employees.Count == 0)
+            {
+                Ui.WriteLineColor("No records available.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+
+            Ui.WriteCenteredFormat("{0,-6} {1,-18} {2,-12} {3,-8} {4,-8} {5,-18} {6,-18} {7,-10}",
+                "ID", "Name", "Username", "Start", "End", "Task", "Days", "Status");
+            Ui.Separator(110);
+            foreach (var emp in employees.OrderBy(e => e.ID))
+                emp.DisplayInfo();
+            Ui.Separator(110);
+            Ui.WriteCenteredFormat("Total Employees: {0}", employees.Count);
+            Ui.BlankLine();
+        }
+
+        static void ViewAndEditSummary(ScheduleManager scheduleManager)
+        {
+            Ui.Header("Employee Summary (Edit)");
+            if (employees.Count == 0)
+            {
+                Ui.WriteLineColor("No records available.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+
+            Ui.WriteCenteredFormat("{0,-6} {1,-18} {2,-12} {3,-8} {4,-8} {5,-18} {6,-18} {7,-10}",
+                "ID", "Name", "Username", "Start", "End", "Task", "Days", "Status");
+            Ui.Separator(110);
+            foreach (var emp in employees.OrderBy(e => e.ID))
+                emp.DisplayInfo();
+            Ui.Separator(110);
+
+            string idInput = Ui.ReadInputSameLineCentered("Enter Employee ID to edit (Esc to return):");
+            if (idInput == null)
+            {
+                Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+            if (!int.TryParse(idInput, out int id) || id == 0)
+            {
+                Ui.BlankLine();
+                return;
+            }
+
+            var empToEdit = employees.Find(e => e.ID == id && e.Status == "Active");
+            if (empToEdit == null)
+            {
+                Ui.WriteLineColor("Employee not found or inactive.", ConsoleColor.Red);
+                Ui.BlankLine();
+                return;
+            }
+
+            string newName = Ui.ReadInputSameLineCentered("New Name (blank to keep):");
+            if (newName == null)
+            {
+                Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(newName))
+                empToEdit.Name = newName.Trim();
+
+            DateTime start, end;
+            while (true)
+            {
+                string sIn = Ui.ReadInputSameLineCentered("Shift Time In (HH:mm) blank to keep:");
+                if (sIn == null) { Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow); Ui.BlankLine(); return; }
+                if (string.IsNullOrWhiteSpace(sIn))
+                {
+                    start = empToEdit.EmployeeShift.StartTime;
+                }
+                else if (!DateTime.TryParse(sIn, out start))
+                {
+                    Ui.WriteLineColor("Invalid time.", ConsoleColor.Red);
+                    Ui.BlankLine();
+                    continue;
+                }
+
+                string sOut = Ui.ReadInputSameLineCentered("Shift Time Out (HH:mm) blank to keep:");
+                if (sOut == null) { Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow); Ui.BlankLine(); return; }
+                if (string.IsNullOrWhiteSpace(sOut))
+                {
+                    end = empToEdit.EmployeeShift.EndTime;
+                }
+                else if (!DateTime.TryParse(sOut, out end))
+                {
+                    Ui.WriteLineColor("Invalid time.", ConsoleColor.Red);
+                    Ui.BlankLine();
+                    continue;
+                }
+
+                if (start != DateTime.MinValue && end != DateTime.MinValue && end <= start)
+                {
+                    Ui.WriteLineColor("Time Out must be after Time In.", ConsoleColor.Red);
+                    Ui.BlankLine();
+                    continue;
+                }
+
+                // Block only if same task & overlapping time & overlapping day(s)
+                var newDaysSet = ParseDays(empToEdit.Days ?? "");
+                var blocking = new List<(Employee emp, HashSet<string> overlap)>();
+                foreach (var other in employees.Where(e => e.Status == "Active" && e.ID != empToEdit.ID))
+                {
+                    if (other.EmployeeShift.StartTime == DateTime.MinValue || other.EmployeeShift.EndTime == DateTime.MinValue)
+                        continue;
+
+                    var otherDays = ParseDays(other.Days ?? "");
+                    if (otherDays.Count == 0) continue;
+
+                    var overlapDays = DaySetsIntersection(newDaysSet, otherDays);
+                    if (overlapDays.Count == 0) continue;
+
+                    bool timeOverlap = TimesOverlap(start, end, other.EmployeeShift.StartTime, other.EmployeeShift.EndTime);
+                    if (!timeOverlap) continue;
+
+                    string otherTask = (other.Assignment.TaskName ?? "").Trim();
+                    string thisTask = (empToEdit.Assignment.TaskName ?? "").Trim();
+                    bool tasksSame = string.Equals(thisTask, otherTask, StringComparison.OrdinalIgnoreCase) ||
+                                     (string.IsNullOrWhiteSpace(thisTask) && string.IsNullOrWhiteSpace(otherTask));
+                    if (tasksSame)
+                        blocking.Add((other, overlapDays));
+                }
+
+                if (blocking.Count > 0)
+                {
+                    Ui.WriteLineColor("Blocking conflicts (same task & overlapping time & day):", ConsoleColor.Red);
+                    foreach (var b in blocking)
+                    {
+                        Ui.WriteLineColor(
+                            $"- {b.emp.Name} (ID {b.emp.ID}) Task: {b.emp.Assignment.TaskName} Days: {FormatDays(b.overlap)} Time: {b.emp.EmployeeShift.StartTime:HH:mm}-{b.emp.EmployeeShift.EndTime:HH:mm}",
+                            ConsoleColor.Red);
+                    }
+                    Ui.BlankLine();
+                    continue;
+                }
+
+                break;
+            }
+
+            empToEdit.SetShift(start, end);
+
+            string newTask = Ui.ReadInputSameLineCentered("New Task (blank to keep):");
+            if (newTask == null) { Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow); Ui.BlankLine(); return; }
+            if (!string.IsNullOrWhiteSpace(newTask))
+                empToEdit.AssignTask(newTask.Trim());
+
+            string newDaysInput = Ui.ReadInputSameLineCentered($"New Days (M/T/W/TH/F/SAT/SUN) blank to keep ({FormatDays(ParseDays(empToEdit.Days ?? ""))}):");
+            if (newDaysInput == null) { Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow); Ui.BlankLine(); return; }
+            if (!string.IsNullOrWhiteSpace(newDaysInput))
+                empToEdit.Days = FormatDays(ParseDays(newDaysInput.Trim()));
+
+            scheduleManager.OverwriteEmployees(employees);
+            Ui.WriteLineColor("Employee updated.", ConsoleColor.Green);
+            Ui.BlankLine();
+        }
+
+        static void DeleteEmployee(ScheduleManager scheduleManager)
+        {
+            // Display active employees (ID and Name) for reference before deactivation
+            Ui.Header("Deactivate Employee (Set Inactive)");
+            var active = employees.Where(e => e.Status == "Active").OrderBy(e => e.ID).ToList();
+            if (active.Count == 0)
+            {
+                Ui.WriteLineColor("No active employees available to deactivate.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+
+            // compute widths for alignment
+            int idWidth = Math.Max(2, active.Max(e => e.ID.ToString().Length));
+            int nameWidth = Math.Min(60, Math.Max(10, active.Max(e => (e.Name ?? "").Length)));
+
+            // header
+            Ui.WriteCenteredFormat("{0,-" + idWidth + "}  {1,-" + nameWidth + "}", "ID", "Name");
+            Ui.Separator(Math.Min(Console.WindowWidth - 10, idWidth + 2 + nameWidth + 2));
+            foreach (var e in active)
+            {
+                string name = e.Name ?? "";
+                if (name.Length > nameWidth) name = name.Substring(0, nameWidth - 3) + "...";
+                Ui.WriteCenteredFormat("{0,-" + idWidth + "}  {1,-" + nameWidth + "}", e.ID, name);
+            }
+            Ui.Separator(Math.Min(Console.WindowWidth - 10, idWidth + 2 + nameWidth + 2));
+
+            string idInput = Ui.ReadInputSameLineCentered("Enter Employee ID to set Inactive (Esc to cancel):");
+            if (idInput == null)
+            {
+                Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+            if (!int.TryParse(idInput, out int id))
+            {
+                Ui.WriteLineColor("Invalid input.", ConsoleColor.Red);
+                Ui.BlankLine();
+                return;
+            }
+
+            var emp = employees.Find(e => e.ID == id && e.Status == "Active");
+            if (emp == null)
+            {
+                Ui.WriteLineColor("Employee not found or already inactive.", ConsoleColor.Red);
+                Ui.BlankLine();
+                return;
+            }
+
+            emp.Status = "Inactive";
+            scheduleManager.OverwriteEmployees(employees);
+            Ui.WriteLineColor("Employee set to Inactive.", ConsoleColor.Green);
+            Ui.BlankLine();
+        }
+
+        static void ReactivateEmployee(ScheduleManager scheduleManager)
+        {
+            // Display inactive employees (ID and Name) for reference before reactivation
+            Ui.Header("Reactivate Employee");
+            var inactive = employees.Where(e => e.Status != "Active").OrderBy(e => e.ID).ToList();
+            if (inactive.Count == 0)
+            {
+                Ui.WriteLineColor("No inactive employees to reactivate.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+
+            // compute widths for alignment
+            int idWidth = Math.Max(2, inactive.Max(e => e.ID.ToString().Length));
+            int nameWidth = Math.Min(60, Math.Max(10, inactive.Max(e => (e.Name ?? "").Length)));
+
+            // header
+            Ui.WriteCenteredFormat("{0,-" + idWidth + "}  {1,-" + nameWidth + "}", "ID", "Name");
+            Ui.Separator(Math.Min(Console.WindowWidth - 10, idWidth + 2 + nameWidth + 2));
+            foreach (var e in inactive)
+            {
+                string name = e.Name ?? "";
+                if (name.Length > nameWidth) name = name.Substring(0, nameWidth - 3) + "...";
+                Ui.WriteCenteredFormat("{0,-" + idWidth + "}  {1,-" + nameWidth + "}", e.ID, name);
+            }
+            Ui.Separator(Math.Min(Console.WindowWidth - 10, idWidth + 2 + nameWidth + 2));
+
+            string idInput = Ui.ReadInputSameLineCentered("Enter Employee ID to Reactivate (Esc to cancel):");
+            if (idInput == null)
+            {
+                Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+            if (!int.TryParse(idInput, out int id))
+            {
+                Ui.WriteLineColor("Invalid input.", ConsoleColor.Red);
+                Ui.BlankLine();
+                return;
+            }
+
+            var emp = employees.Find(e => e.ID == id);
+            if (emp == null)
+            {
+                Ui.WriteLineColor("Employee not found.", ConsoleColor.Red);
+                Ui.BlankLine();
+                return;
+            }
+
+            emp.Status = "Active";
+            scheduleManager.OverwriteEmployees(employees);
+            Ui.WriteLineColor("Employee Reactivated.", ConsoleColor.Green);
+            Ui.BlankLine();
+        }
+
+        // -------------------- SEARCH --------------------
+        static void SearchEmployee()
+        {
+            Ui.Header("Search Employee");
+            string query = Ui.ReadInputSameLineCentered("Enter name to search (partial or full):");
+            if (query == null)
+            {
+                Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                Ui.WriteLineColor("Empty search query; returning.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+
+            var matches = employees
+                .Where(e => !string.IsNullOrWhiteSpace(e.Name) && e.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                .OrderBy(e => e.ID)
+                .ToList();
+
+            Ui.Header($"Search Results for \"{query}\"");
+            if (matches.Count == 0)
+            {
+                Ui.WriteLineColor("No matching employees found.", ConsoleColor.Yellow);
+                Ui.BlankLine();
+                return;
+            }
+
+            Ui.WriteCenteredFormat("{0,-6} {1,-18} {2,-12} {3,-8} {4,-8} {5,-18} {6,-18} {7,-10}",
+                "ID", "Name", "Username", "Start", "End", "Task", "Days", "Status");
+            Ui.Separator(110);
+            foreach (var emp in matches)
+                emp.DisplayInfo();
+            Ui.Separator(110);
+            Ui.BlankLine();
+        }
+
+        // -------------------- MAIN PROGRAM --------------------
+        static void Main(string[] args)
+        {
+            UserManager userManager = new UserManager();
+            Attendance attendance = new Attendance();
+            ScheduleManager scheduleManager = new ScheduleManager();
+
+            // Load schedules and users
+            employees = scheduleManager.LoadEmployees();
+            foreach (var emp in userManager.LoadEmployeesFromUsers())
+                if (!employees.Any(e => e.ID == emp.ID))
+                    employees.Add(emp);
+
+            while (true)
+            {
+                Ui.AppBanner();
+
+                if (!userManager.OwnerExists())
+                {
+                    Ui.Header("Setup");
+                    Ui.WriteCentered("No owner account was found. An Owner account is required to manage this system.", ConsoleColor.Yellow);
+                    Ui.WriteCentered("Let's create the Owner now.", ConsoleColor.Cyan);
+                    Ui.BlankLine();
+                    userManager.CreateUser("Owner", scheduleManager);
+
+                    // reload employees
+                    employees = scheduleManager.LoadEmployees();
+                    foreach (var emp in userManager.LoadEmployeesFromUsers())
+                        if (!employees.Any(e => e.ID == emp.ID))
+                            employees.Add(emp);
+
+                    continue;
+                }
+
+                User currentUser = null;
+                while (currentUser == null)
+                {
+                    Ui.Header("Login");
+                    string username = Ui.ReadInputSameLineCentered("Username:");
+                    if (username == null)
+                    {
+                        // Esc at username: go back to banner (restart)
+                        break;
+                    }
+
+                    string password = Ui.ReadPasswordSameLineCentered("Password:");
+                    if (password == null)
+                    {
+                        // Esc at password: go back to username/login
+                        continue;
+                    }
+
+                    currentUser = userManager.Login(username, password);
+                    if (currentUser == null)
+                    {
+                        Ui.WriteLineColor("Invalid credentials. Try again.", ConsoleColor.Red);
+                        Ui.BlankLine();
+                    }
+                }
+
+                if (currentUser == null) // user pressed Esc at username prompt
+                    continue;
+
+                // Centered welcome line
+                Ui.BlankLine();
+                Ui.WriteCentered($"Welcome, {currentUser.FullName}! Role: {currentUser.Role}", ConsoleColor.Green);
+                Ui.BlankLine();
+
+                if (currentUser.Role == "Owner")
+                {
+                    int choice;
+                    do
+                    {
+                        Ui.Header("OWNER MENU");
+                        Ui.PrintMenu(new[]
+                        {
+                            "1. Add Supervisor",
+                            "2. Add Employee Account",
+                            "3. View All Users",
+                            "4. Edit Employee Schedule",
+                            "5. Delete Employee",
+                            "6. Reactivate Employee",
+                            "7. View Employee Summary",
+                            "8. View Monthly Attendance Summary",
+                            "9. Search Employee",
+                            "0. Logout"
+                        });
+                        Ui.BlankLine();
+                        string choiceInput = Ui.ReadInputSameLineCentered("Choice:");
+                        if (choiceInput == null) choice = 0;
+                        else if (!int.TryParse(choiceInput, out choice)) choice = -1;
+                        Ui.BlankLine();
+
+                        switch (choice)
+                        {
+                            case 1:
+                                userManager.CreateUser("Supervisor");
+                                break;
+                            case 2:
+                                userManager.CreateUser("Employee", scheduleManager);
+                                employees = scheduleManager.LoadEmployees();
+                                foreach (var emp in userManager.LoadEmployeesFromUsers())
+                                    if (!employees.Any(e => e.ID == emp.ID))
+                                        employees.Add(emp);
+                                break;
+                            case 3:
+                                userManager.ListUsers();
+                                break;
+                            case 4:
+                                ViewAndEditSummary(scheduleManager);
+                                break;
+                            case 5:
+                                DeleteEmployee(scheduleManager);
+                                break;
+                            case 6:
+                                ReactivateEmployee(scheduleManager);
+                                break;
+                            case 7:
+                                ViewSummary();
+                                break;
+                            case 8:
+                                attendance.ViewMonthlySummary();
+                                break;
+                            case 9:
+                                SearchEmployee();
+                                break;
+                            case 0:
+                                Ui.WriteLineColor("Logging out...", ConsoleColor.Yellow);
+                                Ui.BlankLine();
+                                break;
+                            default:
+                                Ui.WriteLineColor("Invalid choice.", ConsoleColor.Red);
+                                Ui.BlankLine();
+                                break;
+                        }
+                    } while (choice != 0);
+                }
+                else if (currentUser.Role == "Supervisor")
+                {
+                    int choice;
+                    DateTime workDate = DateTime.Today;
+
+                    do
+                    {
+                        Ui.Header("SUPERVISOR MENU");
+                        // show work date and weekday
+                        Ui.WriteCentered($"Work Date: {workDate:yyyy-MM-dd} ({workDate:dddd})", ConsoleColor.Cyan);
+                        Ui.Separator();
+                        Ui.PrintMenu(new[]
+                        {
+                            "1. View Employee Summary",
+                            "2. View Attendance Records",
+                            "3. Mark Attendance",
+                            "4. Clear Attendance",
+                            "5. View Monthly Attendance Summary",
+                            "6. Change Work Date",
+                            "7. Search Employee",
+                            "0. Logout"
+                        });
+                        Ui.BlankLine();
+                        string choiceInput = Ui.ReadInputSameLineCentered("Choice:");
+                        if (choiceInput == null) choice = 0;
+                        else if (!int.TryParse(choiceInput, out choice)) choice = -1;
+                        Ui.BlankLine();
+
+                        switch (choice)
+                        {
+                            case 1:
+                                ViewSummary();
+                                break;
+                            case 2:
+                                attendance.ViewAttendanceByDate(workDate.ToString("yyyy-MM-dd"));
+                                break;
+                            case 3:
+                                {
+                                    string date = workDate.ToString("yyyy-MM-dd");
+                                    // Show reference table before marking, using schedule instead of username/date
+                                    attendance.ViewAttendanceForMarking(date);
+
+                                    // Prompt for multiple IDs (supports ranges like 1-5 and also individual IDs or 'all')
+                                    string selection = Ui.ReadInputSameLineCentered("Enter Employee ID(s) or 'all':");
+                                    if (selection == null)
+                                    {
+                                        Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                                        Ui.BlankLine();
+                                        break;
+                                    }
+                                    selection = selection.Trim();
+                                    List<string> usernamesToMark = new List<string>();
+
+                                    if (string.Equals(selection, "all", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        usernamesToMark = employees.Where(e => e.Status == "Active").Select(e => e.Username).ToList();
+                                    }
+                                    else
+                                    {
+                                        var tokens = selection.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                                                              .Select(t => t.Trim())
+                                                              .Where(t => !string.IsNullOrWhiteSpace(t))
+                                                              .ToList();
+
+                                        var notFound = new List<string>();
+
+                                        foreach (var tok in tokens)
+                                        {
+                                            // Support ranges like "1-5"
+                                            if (tok.Contains('-'))
+                                            {
+                                                var parts = tok.Split(new[] { '-' }, StringSplitOptions.RemoveEmptyEntries);
+                                                if (parts.Length == 2 && int.TryParse(parts[0], out int start) && int.TryParse(parts[1], out int end))
+                                                {
+                                                    int a = Math.Min(start, end);
+                                                    int b = Math.Max(start, end);
+                                                    for (int id = a; id <= b; id++)
+                                                    {
+                                                        var emp = employees.FirstOrDefault(e => e.ID == id);
+                                                        if (emp != null)
+                                                            usernamesToMark.Add(emp.Username);
+                                                        else
+                                                            notFound.Add(id.ToString());
+                                                    }
+                                                    continue;
+                                                }
+                                                // if it's not a valid numeric range, fallthrough and try as single token below
+                                            }
+
+                                            // single numeric id
+                                            if (int.TryParse(tok, out int parsedId))
+                                            {
+                                                var emp = employees.FirstOrDefault(e => e.ID == parsedId);
+                                                if (emp != null)
+                                                    usernamesToMark.Add(emp.Username);
+                                                else
+                                                    notFound.Add(tok);
+                                            }
+                                            else
+                                            {
+                                                // treat token as username; verify exists
+                                                var emp = employees.FirstOrDefault(e => string.Equals(e.Username, tok, StringComparison.OrdinalIgnoreCase));
+                                                if (emp != null)
+                                                    usernamesToMark.Add(emp.Username);
+                                                else
+                                                    notFound.Add(tok);
+                                            }
+                                        }
+
+                                        if (notFound.Count > 0)
+                                        {
+                                            Ui.WriteLineColor($"Warning: the following entries were not found and will be skipped: {string.Join(", ", notFound)}", ConsoleColor.Yellow);
+                                        }
+                                    }
+
+                                    // Make usernamesToMark distinct and preserve order
+                                    usernamesToMark = usernamesToMark.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+                                    if (usernamesToMark.Count == 0)
+                                    {
+                                        Ui.WriteLineColor("No valid employees selected to mark.", ConsoleColor.Yellow);
+                                        Ui.BlankLine();
+                                        break;
+                                    }
+
+                                    // Prompt for single-letter status code
+                                    Ui.WriteLineColor("Status codes: P = Present, A = Absent, L = Late, N = No Time Out", ConsoleColor.DarkCyan);
+                                    string statusCode = Ui.ReadInputSameLineCentered("Enter status code (P/A/L/N):");
+                                    if (statusCode == null)
+                                    {
+                                        Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                                        Ui.BlankLine();
+                                        break;
+                                    }
+                                    statusCode = statusCode.Trim().ToUpperInvariant();
+                                    if (statusCode.Length == 0)
+                                    {
+                                        Ui.WriteLineColor("No status entered.", ConsoleColor.Red);
+                                        Ui.BlankLine();
+                                        break;
+                                    }
+                                    char s = statusCode[0];
+                                    string mappedStatus = s switch
+                                    {
+                                        'P' => "PRESENT",
+                                        'A' => "ABSENT",
+                                        'L' => "LATE",
+                                        'N' => "NO TIME OUT",
+                                        _ => null
+                                    };
+                                    if (mappedStatus == null)
+                                    {
+                                        Ui.WriteLineColor("Invalid status code. Use P/A/L/N.", ConsoleColor.Red);
+                                        Ui.BlankLine();
+                                        break;
+                                    }
+
+
+                                    attendance.MarkAttendanceBatch(usernamesToMark, date, mappedStatus);
+                                    break;
+                                }
+                            case 4:
+                                {
+                                    string date = workDate.ToString("yyyy-MM-dd");
+                                    string confirm = Ui.ReadInputSameLineCentered($"Clear ALL attendance records for {date}? (y/N):");
+                                    if (confirm == null)
+                                    {
+                                        Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                                        Ui.BlankLine();
+                                        break;
+                                    }
+                                    if (string.Equals(confirm, "y", StringComparison.OrdinalIgnoreCase))
+                                        attendance.ClearAttendanceForDate(date);
+                                    else
+                                    {
+                                        Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                                        Ui.BlankLine();
+                                    }
+                                    break;
+                                }
+                            case 5:
+                                {
+                                    string month = Ui.ReadInputSameLineCentered("Enter Month (yyyy-MM) or press Enter for current:");
+                                    if (month == null)
+                                    {
+                                        Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                                        Ui.BlankLine();
+                                        break;
+                                    }
+                                    attendance.ViewMonthlySummary(string.IsNullOrWhiteSpace(month) ? null : month);
+                                    break;
+                                }
+                            case 6:
+                                {
+                                    string newDate = Ui.ReadInputSameLineCentered("Enter new Work Date (yyyy-MM-dd) or press Enter for today:");
+                                    if (newDate == null)
+                                    {
+                                        Ui.WriteLineColor("Cancelled.", ConsoleColor.Yellow);
+                                        Ui.BlankLine();
+                                        break;
+                                    }
+
+                                    if (string.IsNullOrWhiteSpace(newDate))
+                                    {
+
+                                        workDate = DateTime.Today;
+                                        Ui.WriteLineColor($"Work Date changed to {workDate:yyyy-MM-dd} ({workDate:dddd}).", ConsoleColor.Green);
+                                    }
+                                    else if (DateTime.TryParse(newDate, out var parsedDate))
+                                    {
+                                        workDate = parsedDate.Date;
+                                        Ui.WriteLineColor($"Work Date changed to {workDate:yyyy-MM-dd} ({workDate:dddd}).", ConsoleColor.Green);
+                                    }
+                                    else
+                                    {
+                                        Ui.WriteLineColor("Invalid date format.", ConsoleColor.Red);
+                                    }
+                                    Ui.BlankLine();
+                                    break;
+                                }
+                            case 7:
+                                SearchEmployee();
+                                break;
+                            case 0:
+                                Ui.WriteLineColor("Logging out...", ConsoleColor.Yellow);
+                                Ui.BlankLine();
+                                break;
+                            default:
+                                Ui.WriteLineColor("Invalid choice.", ConsoleColor.Red);
+                                Ui.BlankLine();
+                                break;
+                        }
+                    } while (choice != 0);
+                }
+                else if (currentUser.Role == "Employee")
+                {
+                    int choice;
+                    do
+                    {
+                        Ui.Header("EMPLOYEE MENU");
+                        Ui.PrintMenu(new[]
+                        {
+                            "1. Time In",
+                            "2. Time Out",
+                            "3. View My Schedule",
+                            "0. Logout"
+                        });
+                        Ui.BlankLine();
+                        string choiceInput = Ui.ReadInputSameLineCentered("Choice:");
+                        if (choiceInput == null) choice = 0;
+                        else if (!int.TryParse(choiceInput, out choice)) choice = -1;
+                        Ui.BlankLine();
+
+                        switch (choice)
+                        {
+                            case 1:
+                                attendance.TimeIn(currentUser.Username);
+                                break;
+                            case 2:
+                                attendance.TimeOut(currentUser.Username);
+                                break;
+                            case 3:
+                                var emp = employees.Find(e => e.Username.Equals(currentUser.Username, StringComparison.OrdinalIgnoreCase));
+                                if (emp != null)
+                                {
+                                    Ui.Header("My Schedule");
+                                    Ui.WriteCenteredFormat("{0,-6} {1,-18} {2,-12} {3,-8} {4,-8} {5,-18} {6,-18} {7,-10}",
+                                        "ID", "Name", "Username", "Start", "End", "Task", "Days", "Status");
+                                    Ui.Separator(110);
+                                    emp.DisplayInfo();
+                                    Ui.Separator(110);
+                                }
+                                else
+                                {
+                                    Ui.WriteLineColor("No schedule found.", ConsoleColor.Yellow);
+                                }
+                                Ui.BlankLine();
+                                break;
+                            case 0:
+                                Ui.WriteLineColor("Logging out...", ConsoleColor.Yellow);
+                                Ui.BlankLine();
+                                break;
+                            default:
+                                Ui.WriteLineColor("Invalid choice.", ConsoleColor.Red);
+                                Ui.BlankLine();
+                                break;
+                        }
+                    } while (choice != 0);
+                }
+            }
+        }
+    }
+}
